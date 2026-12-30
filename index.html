@@ -164,6 +164,16 @@ body.editing .view-only{display:none !important}
 
 .toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;padding:9px 15px;border-radius:99px;font-size:13px;box-shadow:0 8px 24px rgba(0,0,0,.22);z-index:99;display:none;align-items:center;gap:10px;max-width:92vw}
 .toast button{background:#fff;color:var(--ink);border:none;padding:3px 9px;border-radius:99px;font-size:12px;font-weight:600}
+
+.cbox{position:relative}
+.ai-busy{position:absolute;inset:0;background:rgba(20,20,22,.62);color:#fff;display:none;flex-direction:column;align-items:center;justify-content:center;gap:8px;font-size:13px;font-weight:600;z-index:10;backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px)}
+.ai-busy.show{display:flex}
+.ai-spin{width:26px;height:26px;border:3px solid rgba(255,255,255,.3);border-top-color:#fff;border-radius:50%;animation:aispin .8s linear infinite}
+@keyframes aispin{to{transform:rotate(360deg)}}
+.tool-strip{display:flex;gap:5px;flex-wrap:wrap;width:100%;max-width:320px;justify-content:center}
+.tool-strip button{padding:5px 9px;border-radius:8px;border:1px solid var(--line);background:var(--surface);font-size:12px;font-weight:500}
+.tool-strip button.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+.ai-badge{font-size:11.5px;color:var(--muted);text-align:center;min-height:18px}
 </style>
 </head>
 <body class="editing">
@@ -283,7 +293,7 @@ body.editing .view-only{display:none !important}
 <div class="modal-mask" id="studioModal">
   <div class="modal-box">
     <div class="modal-head">
-      <h3>制作表情包</h3>
+      <h3>制作表情包 · AI 抠图</h3>
       <button class="btn" id="closeStudio">✕</button>
     </div>
     <div class="modal-body">
@@ -291,9 +301,21 @@ body.editing .view-only{display:none !important}
         <div class="studio-left">
           <div class="cbox stage checker" id="studioBox">
             <canvas id="studioCanvas" width="512" height="512"></canvas>
+            <div class="ai-busy" id="aiBusy">
+              <div class="ai-spin"></div>
+              <span id="aiBusyMsg">AI 识人抠图中…</span>
+            </div>
+          </div>
+          <div class="ai-badge" id="aiStatusTip">上传任意照片，自动 AI 识别人像去背景</div>
+          <div class="tool-strip" id="stToolSeg" style="display:none">
+            <button type="button" class="on" data-t="move">👆 拖拽</button>
+            <button type="button" data-t="erase">🧹 擦除</button>
+            <button type="button" data-t="restore">🖌 补回</button>
+            <button type="button" id="stBrushUndo" disabled>↩</button>
+            <button type="button" id="stBrushReset">重置修补</button>
           </div>
           <label class="up-btn" id="studioDrop">
-            📷 选择照片
+            📷 选择照片（自动 AI 抠人）
             <input type="file" id="studioFile" accept="image/*" style="display:none">
           </label>
           <div class="flex" style="width:100%;max-width:320px;justify-content:center">
@@ -310,6 +332,24 @@ body.editing .view-only{display:none !important}
             <label>配文</label>
             <input type="text" id="stCaption" value="没问题！稳！" maxlength="24" placeholder="输入配文…">
             <div class="qchips" id="quickChips"></div>
+          </div>
+          <div class="fld">
+            <label>抠图 / 形状</label>
+            <div class="seg" id="stShapeSeg">
+              <button class="on" data-v="ai">✨ AI 抠人</button>
+              <button data-v="oval">椭圆</button>
+              <button data-v="circle">正圆</button>
+              <button data-v="roundrect">圆角</button>
+              <button data-v="square">原图</button>
+            </div>
+          </div>
+          <div class="fld" id="aiControls">
+            <label><span>抠图收边（去杂边 / 留发丝）</span><span id="aiThreshVal">48%</span></label>
+            <input type="range" id="stAiThresh" min="15" max="85" value="48">
+            <label style="margin-top:4px"><span>边缘羽化平滑</span><span id="aiFeatherVal">1.2</span></label>
+            <input type="range" id="stAiFeather" min="0" max="40" value="12">
+            <label style="margin-top:4px"><span>修补画笔大小</span><span id="brushSzVal">26</span></label>
+            <input type="range" id="stBrushSz" min="8" max="64" value="26">
           </div>
           <div class="fld">
             <label>黑白风格</label>
@@ -329,22 +369,8 @@ body.editing .view-only{display:none !important}
             </div>
           </div>
           <div class="fld">
-            <label>裁切形状</label>
-            <div class="seg" id="stShapeSeg">
-              <button class="on" data-v="oval">椭圆</button>
-              <button data-v="circle">正圆</button>
-              <button data-v="roundrect">圆角</button>
-              <button data-v="square">原图</button>
-              <button data-v="magic">智能去底</button>
-            </div>
-          </div>
-          <div class="fld" id="tolRow" style="display:none">
-            <label><span>去底容差</span><span id="bgTolVal">38</span></label>
-            <input type="range" id="stBgTol" min="10" max="95" value="38">
-          </div>
-          <div class="fld">
             <label><span>缩放</span><span id="zoomVal">100%</span></label>
-            <input type="range" id="stZoom" min="50" max="260" value="100">
+            <input type="range" id="stZoom" min="45" max="260" value="100">
           </div>
           <div class="fld">
             <label><span>字号</span><span id="fsizeVal">54</span></label>
@@ -397,7 +423,7 @@ body.editing .view-only{display:none !important}
 (function() {
   document.documentElement.classList.add('js-on');
   const $ = s => document.getElementById(s);
-  const STORAGE_KEY = 'aqp_stickers_studio_v8';
+  const STORAGE_KEY = 'aqp_stickers_studio_v9';
   const GUIDE_KEY = 'aqp_guide_col_v8';
 
   function safeGet(k) { try { return window.localStorage ? window.localStorage.getItem(k) : null; } catch (e) { return null; } }
@@ -779,12 +805,68 @@ body.editing .view-only{display:none !important}
     body.querySelectorAll('button[data-r]').forEach(b => { b.onclick = () => restoreItem(b.dataset.r); });
   }
 
+  /* ===== Upgraded Real AI Portrait Cutout + Interactive Refine Brush Studio ===== */
+  let mpSegmenterPromise = null;
+  let mpModelLabel = '';
+
+  function setAiBusy(show, msg) {
+    const el = $('aiBusy');
+    if (msg) $('aiBusyMsg').textContent = msg;
+    el.classList.toggle('show', !!show);
+  }
+
+  async function ensureAiSegmenter() {
+    if (mpSegmenterPromise) return mpSegmenterPromise;
+    mpSegmenterPromise = (async () => {
+      if (location.protocol === 'file:') {
+        throw new Error('FILE_PROTO');
+      }
+      setAiBusy(true, '首次加载 AI 抠图模型（约 2–4 秒）…');
+      const mod = await import('./ai/vision_bundle.mjs');
+      const vision = await mod.FilesetResolver.forVisionTasks('./ai');
+      try {
+        const seg = await mod.ImageSegmenter.createFromOptions(vision, {
+          baseOptions: { modelAssetPath: './ai/selfie_multiclass_256x256.tflite', delegate: 'CPU' },
+          runningMode: 'IMAGE',
+          outputCategoryMask: false,
+          outputConfidenceMasks: true,
+        });
+        mpModelLabel = 'AI 高精人像模型';
+        return { seg, isMulti: true };
+      } catch (e1) {
+        const segLite = await mod.ImageSegmenter.createFromOptions(vision, {
+          baseOptions: { modelAssetPath: './ai/selfie_segmenter.tflite', delegate: 'CPU' },
+          runningMode: 'IMAGE',
+          outputCategoryMask: false,
+          outputConfidenceMasks: true,
+        });
+        mpModelLabel = 'AI 轻量人像模型';
+        return { seg: segLite, isMulti: false };
+      }
+    })().catch(err => {
+      mpSegmenterPromise = null;
+      throw err;
+    });
+    return mpSegmenterPromise;
+  }
+
   const studio = {
-    rawImg: null, processedCanvas: null,
+    rawImg: null,
+    workCanvas: null,       // upright resized source photo (max 560px)
+    aiProb: null,           // Float32Array [0..1] foreground probability at maskW x maskH
+    maskW: 0, maskH: 0,
+    baseMaskCanvas: null,   // upscaled alpha canvas at workCanvas size from AI + threshold/feather
+    paintMaskCanvas: null,  // user brush overrides: alpha=0 none, green=restore, red=erase
+    paintUndo: [],
+    processedCanvas: null,  // final tight-cropped RGBA cutout ready to draw!
+    cropBox: null,          // {x, y, w, h} in workCanvas coords
     imgX: 256, imgY: 220, zoom: 1.0,
     textX: 0.5, textY: 0.89,
     caption: '没问题！稳！', style: 'black_white', font: 'sans', fsize: 54,
-    shape: 'oval', whiteBorder: true, bgTol: 38, dragMode: null, lastPt: null,
+    shape: 'ai', whiteBorder: true,
+    aiThresh: 0.48, aiFeather: 1.2,
+    tool: 'move', brushSz: 26,
+    dragMode: null, lastPt: null, painting: false,
   };
 
   const QUICK = ['没问题！稳！','哈哈哈哈哈','收到！安排！','先拍为敬','吃火锅呀','干饭中','我人麻了','小场面','你零分！','略略略'];
@@ -797,20 +879,71 @@ body.editing .view-only{display:none !important}
   function syncSeg(id, val) {
     $(id).querySelectorAll('button[data-v]').forEach(b => b.classList.toggle('on', b.dataset.v === val));
   }
+  function syncToolSeg(val) {
+    studio.tool = val;
+    $('stToolSeg').querySelectorAll('button[data-t]').forEach(b => b.classList.toggle('on', b.dataset.t === val));
+    $('studioBox').style.cursor = val === 'move' ? 'grab' : 'crosshair';
+  }
 
-  function magicCutout(img, tol) {
-    const MAX = 420;
-    const sc = Math.min(1, MAX / Math.max(img.width, img.height));
-    const w = Math.max(1, Math.round(img.width * sc)), h = Math.max(1, Math.round(img.height * sc));
-    const c = document.createElement('canvas'); c.width = w; c.height = h;
-    const ctx = c.getContext('2d'); ctx.drawImage(img, 0, 0, w, h);
-    const idata = ctx.getImageData(0, 0, w, h), d = idata.data;
+  function keepMainSubjectMask(prob, w, h, thresh) {
+    // Connected-component cleanup at mask res: removes tiny stray background islands (< 3% of main subject)
+    const bin = new Uint8Array(w * h);
+    for (let i = 0; i < w * h; i++) bin[i] = prob[i] >= thresh ? 1 : 0;
+    const compId = new Int32Array(w * h);
+    const areas = [0];
+    const q = new Int32Array(w * h);
+    let cid = 0, maxArea = 0;
+    for (let i = 0; i < w * h; i++) {
+      if (!bin[i] || compId[i]) continue;
+      cid++;
+      let qh = 0, qt = 0;
+      q[qt++] = i; compId[i] = cid;
+      while (qh < qt) {
+        const p = q[qh++], x = p % w, y = (p - x) / w;
+        if (x > 0 && bin[p-1] && !compId[p-1]) { compId[p-1] = cid; q[qt++] = p-1; }
+        if (x < w-1 && bin[p+1] && !compId[p+1]) { compId[p+1] = cid; q[qt++] = p+1; }
+        if (y > 0 && bin[p-w] && !compId[p-w]) { compId[p-w] = cid; q[qt++] = p-w; }
+        if (y < h-1 && bin[p+w] && !compId[p+w]) { compId[p+w] = cid; q[qt++] = p+w; }
+      }
+      areas.push(qt);
+      if (qt > maxArea) maxArea = qt;
+    }
+    const minKeep = Math.max(20, Math.round(maxArea * 0.035));
+    // Dilate kept components slightly (2px) so soft edges stay intact
+    const keep = new Uint8Array(w * h);
+    for (let i = 0; i < w * h; i++) {
+      if (compId[i] && areas[compId[i]] >= minKeep) keep[i] = 1;
+    }
+    const dil = new Uint8Array(w * h);
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        let ok = 0;
+        for (let dy = -2; dy <= 2 && !ok; dy++) {
+          const ny = y + dy; if (ny < 0 || ny >= h) continue;
+          for (let dx = -2; dx <= 2; dx++) {
+            const nx = x + dx; if (nx < 0 || nx >= w) continue;
+            if (keep[ny * w + nx]) { ok = 1; break; }
+          }
+        }
+        dil[y * w + x] = ok;
+      }
+    }
+    return dil;
+  }
+
+  function fallbackColorCutout(workC) {
+    // Improved soft edge flood-fill fallback ONLY when opened offline via file:// without WASM
+    const w = workC.width, h = workC.height;
+    const ctx = workC.getContext('2d');
+    const d = ctx.getImageData(0, 0, w, h).data;
     const seeds = [[0,0],[w-1,0],[0,h-1],[w-1,h-1],[w>>1,0],[0,h>>1],[w-1,h>>1]].map(([x,y]) => {
       const o = (y*w+x)*4; return [d[o], d[o+1], d[o+2]];
     });
+    const prob = new Float32Array(w * h);
+    prob.fill(1.0);
     const vis = new Uint8Array(w * h);
     const q = new Int32Array(w * h); let qh = 0, qt = 0;
-    const t2 = tol * tol * 3;
+    const t2 = 38 * 38 * 3;
     const isBg = o => {
       const r = d[o], g = d[o+1], b = d[o+2];
       for (let i = 0; i < seeds.length; i++) {
@@ -824,29 +957,174 @@ body.editing .view-only{display:none !important}
     for (let y = 0; y < h; y++) { push(0, y); push(w-1, y); }
     while (qh < qt) {
       const p = q[qh++], x = p % w, y = (p - x) / w;
-      d[p*4 + 3] = 0;
-      if (x > 0) push(x-1, y);
-      if (x < w-1) push(x+1, y);
-      if (y > 0) push(x, y-1);
-      if (y < h-1) push(x, y+1);
+      prob[p] = 0.0;
+      if (x > 0) push(x-1, y); if (x < w-1) push(x+1, y);
+      if (y > 0) push(x, y-1); if (y < h-1) push(x, y+1);
     }
-    ctx.putImageData(idata, 0, 0);
-    return c;
+    return { prob, w, h };
   }
 
-  function processUploadedSubject() {
-    if (!studio.rawImg) return;
-    $('tolRow').style.display = studio.shape === 'magic' ? 'flex' : 'none';
-    if (studio.shape === 'magic') {
-      studio.processedCanvas = magicCutout(studio.rawImg, studio.bgTol);
-    } else {
-      const im = studio.rawImg, MAX = 512, sc = Math.min(1, MAX / Math.max(im.width, im.height));
-      const c = document.createElement('canvas');
-      c.width = Math.max(1, Math.round(im.width * sc));
-      c.height = Math.max(1, Math.round(im.height * sc));
-      c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
-      studio.processedCanvas = c;
+  async function runAiSegmentation() {
+    if (!studio.workCanvas) return;
+    setAiBusy(true, 'AI 正在识别人像并去背景…');
+    try {
+      const { seg, isMulti } = await ensureAiSegmenter();
+      setAiBusy(true, '正在精细分离发丝与轮廓…');
+      // Yield briefly so spinner paints cleanly before synchronous WASM inference
+      await new Promise(r => setTimeout(r, 35));
+      const res = seg.segment(studio.workCanvas);
+      const mask = res.confidenceMasks[0];
+      const rawF = mask.getAsFloat32Array();
+      const mw = mask.width, mh = mask.height;
+      const prob = new Float32Array(mw * mh);
+      if (isMulti) {
+        // Class 0 = background; foreground = 1 - p(bg)
+        for (let i = 0; i < mw * mh; i++) prob[i] = 1.0 - rawF[i];
+      } else {
+        const cornerAvg = (rawF[0] + rawF[mw-1] + rawF[(mh-1)*mw] + rawF[mw*mh-1]) / 4;
+        for (let i = 0; i < mw * mh; i++) prob[i] = cornerAvg > 0.5 ? (1.0 - rawF[i]) : rawF[i];
+      }
+      res.close();
+      studio.aiProb = prob;
+      studio.maskW = mw;
+      studio.maskH = mh;
+      $('aiStatusTip').textContent = '✅ ' + mpModelLabel + '抠图完成 · 可用下方「🧹擦除 / 🖌补回」精修';
+    } catch (err) {
+      const fb = fallbackColorCutout(studio.workCanvas);
+      studio.aiProb = fb.prob; studio.maskW = fb.w; studio.maskH = fb.h;
+      $('aiStatusTip').textContent = (err && err.message === 'FILE_PROTO')
+        ? '本地离线文件模式暂无法加载 AI 模型，请在在线网址使用 AI 抠图（仍可用画笔手动擦除）'
+        : 'AI 模型加载受限，已切换基础抠图（可用「🧹擦除 / 🖌补回」精修）';
+    } finally {
+      setAiBusy(false);
     }
+  }
+
+  function rebuildAiCutoutFromMask(resetCrop) {
+    if (!studio.workCanvas) return;
+    const W = studio.workCanvas.width, H = studio.workCanvas.height;
+    const showAi = studio.shape === 'ai';
+    $('aiControls').style.display = showAi ? 'flex' : 'none';
+    $('stToolSeg').style.display = (showAi && studio.rawImg) ? 'flex' : 'none';
+
+    if (!showAi) {
+      studio.processedCanvas = studio.workCanvas;
+      studio.cropBox = { x: 0, y: 0, w: W, h: H };
+      return;
+    }
+    if (!studio.aiProb) return;
+
+    // 1. Build crisp anti-aliased alpha mask at maskW x maskH from continuous AI probabilities
+    const mw = studio.maskW, mh = studio.maskH;
+    const thresh = studio.aiThresh;
+    const keep = keepMainSubjectMask(studio.aiProb, mw, mh, Math.max(0.20, thresh - 0.05));
+    const mc = document.createElement('canvas'); mc.width = mw; mc.height = mh;
+    const mctx = mc.getContext('2d');
+    const mid = mctx.createImageData(mw, mh);
+    const soft = 0.14; // smooth matte transition band for clean hair/clothes edges
+    const lo = Math.max(0.01, thresh - soft), hi = Math.min(0.99, thresh + soft);
+    for (let i = 0; i < mw * mh; i++) {
+      let a = 0;
+      if (keep[i]) {
+        const p = studio.aiProb[i];
+        a = Math.max(0, Math.min(255, Math.round(((p - lo) / (hi - lo)) * 255)));
+      }
+      mid.data[i * 4 + 3] = a;
+    }
+    mctx.putImageData(mid, 0, 0);
+
+    // 2. Upscale smoothly to workCanvas resolution + optional feather blur
+    const up = document.createElement('canvas'); up.width = W; up.height = H;
+    const uctx = up.getContext('2d');
+    uctx.imageSmoothingEnabled = true;
+    uctx.imageSmoothingQuality = 'high';
+    if (studio.aiFeather > 0.05 && 'filter' in uctx) {
+      uctx.filter = 'blur(' + studio.aiFeather.toFixed(1) + 'px)';
+    }
+    uctx.drawImage(mc, 0, 0, W, H);
+    uctx.filter = 'none';
+
+    // 3. Apply interactive user brush paintMaskCanvas (green channel > 128 = restore, red channel > 128 = erase)
+    if (studio.paintMaskCanvas) {
+      const uImg = uctx.getImageData(0, 0, W, H);
+      const pImg = studio.paintMaskCanvas.getContext('2d').getImageData(0, 0, W, H).data;
+      const ud = uImg.data;
+      for (let i = 0; i < ud.length; i += 4) {
+        const pa = pImg[i + 3];
+        if (pa > 10) {
+          const strength = pa / 255;
+          if (pImg[i + 1] > pImg[i]) {
+            // Restore (green)
+            ud[i + 3] = Math.min(255, Math.round(ud[i + 3] + (255 - ud[i + 3]) * strength));
+          } else {
+            // Erase (red)
+            ud[i + 3] = Math.max(0, Math.round(ud[i + 3] * (1 - strength)));
+          }
+        }
+      }
+      uctx.putImageData(uImg, 0, 0);
+    }
+    studio.baseMaskCanvas = up;
+
+    // 4. Composite source photo with alpha mask
+    const full = document.createElement('canvas'); full.width = W; full.height = H;
+    const fctx = full.getContext('2d');
+    fctx.drawImage(studio.workCanvas, 0, 0);
+    fctx.globalCompositeOperation = 'destination-in';
+    fctx.drawImage(up, 0, 0);
+
+    // 5. Compute tight subject bounding box ONLY on initial cutout (keep box stable while brushing so image doesn't jump!)
+    if (resetCrop || !studio.cropBox) {
+      const fd = fctx.getImageData(0, 0, W, H).data;
+      let minX = W, minY = H, maxX = 0, maxY = 0, count = 0;
+      for (let y = 0; y < H; y++) {
+        for (let x = 0; x < W; x++) {
+          if (fd[(y * W + x) * 4 + 3] > 35) {
+            if (x < minX) minX = x; if (x > maxX) maxX = x;
+            if (y < minY) minY = y; if (y > maxY) maxY = y;
+            count++;
+          }
+        }
+      }
+      if (count > 100) {
+        const pad = 16;
+        minX = Math.max(0, minX - pad); minY = Math.max(0, minY - pad);
+        maxX = Math.min(W - 1, maxX + pad); maxY = Math.min(H - 1, maxY + pad);
+        studio.cropBox = { x: minX, y: minY, w: maxX - minX + 1, h: maxY - minY + 1 };
+      } else {
+        studio.cropBox = { x: 0, y: 0, w: W, h: H };
+      }
+    }
+    const b = studio.cropBox;
+    const out = document.createElement('canvas'); out.width = b.w; out.height = b.h;
+    out.getContext('2d').drawImage(full, b.x, b.y, b.w, b.h, 0, 0, b.w, b.h);
+    studio.processedCanvas = out;
+  }
+
+  async function processUploadedSubject(forceAi) {
+    if (!studio.rawImg) return;
+    const showAi = studio.shape === 'ai';
+    $('aiControls').style.display = showAi ? 'flex' : 'none';
+    $('stToolSeg').style.display = showAi ? 'flex' : 'none';
+    if (!showAi) {
+      syncToolSeg('move');
+      studio.processedCanvas = studio.workCanvas;
+      return;
+    }
+    if (forceAi || !studio.aiProb) {
+      await runAiSegmentation();
+      rebuildAiCutoutFromMask(true);
+    } else {
+      rebuildAiCutoutFromMask(false);
+    }
+  }
+
+  function getStudioDrawRect() {
+    const subj = studio.processedCanvas;
+    const baseSc = Math.min(395 / subj.width, 385 / subj.height) * studio.zoom;
+    const dw = subj.width * baseSc, dh = subj.height * baseSc;
+    const dx = studio.imgX - dw / 2, dy = studio.imgY - dh / 2;
+    return { dx, dy, dw, dh, baseSc };
   }
 
   function drawStudio(withText, targetCanvas) {
@@ -858,29 +1136,31 @@ body.editing .view-only{display:none !important}
     if (!studio.processedCanvas) {
       ctx.fillStyle = '#a1a1aa'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.font = '600 22px -apple-system,"PingFang SC",sans-serif';
-      ctx.fillText('点下方选照片', W/2, H/2 - 14);
+      ctx.fillText('点下方选照片', W/2, H/2 - 16);
       ctx.font = '500 15px -apple-system,"PingFang SC",sans-serif';
-      ctx.fillText('支持直接拖拽照片或文字', W/2, H/2 + 18);
+      ctx.fillText('上传后自动 AI 抠出真人主体', W/2, H/2 + 18);
       return;
     }
     const subj = studio.processedCanvas;
-    const baseSc = Math.min(390 / subj.width, 390 / subj.height) * studio.zoom;
-    const dw = subj.width * baseSc, dh = subj.height * baseSc;
-    const dx = studio.imgX - dw / 2, dy = studio.imgY - dh / 2;
+    const { dx, dy, dw, dh } = getStudioDrawRect();
 
-    if (studio.shape === 'magic') {
+    if (studio.shape === 'ai') {
       if (studio.whiteBorder) {
         const off = document.createElement('canvas'); off.width = W; off.height = H;
         const octx = off.getContext('2d');
         octx.drawImage(subj, dx, dy, dw, dh);
         octx.globalCompositeOperation = 'source-in';
         octx.fillStyle = '#ffffff'; octx.fillRect(0, 0, W, H);
-        ctx.save();
-        ctx.shadowColor = 'rgba(0,0,0,0.22)'; ctx.shadowBlur = 8; ctx.shadowOffsetY = 3;
-        for (let a = 0; a < 16; a++) {
-          const rad = a * Math.PI * 2 / 16;
-          ctx.drawImage(off, Math.cos(rad) * 10, Math.sin(rad) * 10);
+        // Smooth 24-direction crisp die-cut white outline + soft shadow
+        const ring = document.createElement('canvas'); ring.width = W; ring.height = H;
+        const rctx = ring.getContext('2d');
+        for (let a = 0; a < 24; a++) {
+          const rad = a * Math.PI * 2 / 24;
+          rctx.drawImage(off, Math.cos(rad) * 10, Math.sin(rad) * 10);
         }
+        ctx.save();
+        ctx.shadowColor = 'rgba(18,20,24,0.24)'; ctx.shadowBlur = 9; ctx.shadowOffsetY = 4;
+        ctx.drawImage(ring, 0, 0);
         ctx.restore();
       }
       ctx.drawImage(subj, dx, dy, dw, dh);
@@ -906,16 +1186,35 @@ body.editing .view-only{display:none !important}
     if (withText !== false) drawMonoCaption(ctx, W, H, studio.caption, studio.style, studio.font, studio.fsize, studio.textY, studio.textX);
   }
 
+  function loadStudioImageObject(im) {
+    studio.rawImg = im;
+    const MAX = 560, sc = Math.min(1, MAX / Math.max(im.width, im.height));
+    const wc = document.createElement('canvas');
+    wc.width = Math.max(1, Math.round(im.width * sc));
+    wc.height = Math.max(1, Math.round(im.height * sc));
+    wc.getContext('2d').drawImage(im, 0, 0, wc.width, wc.height);
+    studio.workCanvas = wc;
+
+    const pm = document.createElement('canvas'); pm.width = wc.width; pm.height = wc.height;
+    studio.paintMaskCanvas = pm;
+    studio.paintUndo = [];
+    $('stBrushUndo').disabled = true;
+
+    studio.aiProb = null;
+    studio.cropBox = null;
+    studio.imgX = 256; studio.imgY = 216; studio.zoom = 1.0;
+    $('stZoom').value = 100; $('zoomVal').textContent = '100%';
+    syncToolSeg('move');
+    return processUploadedSubject(true).then(() => drawStudio());
+  }
+  window.__loadStudioTestImg = loadStudioImageObject;
+
   function loadStudioFile(file) {
     if (!file || !file.type.startsWith('image/')) return;
     const reader = new FileReader();
     reader.onload = ev => {
       const im = new Image();
-      im.onload = () => {
-        studio.rawImg = im; studio.imgX = 256; studio.imgY = 220; studio.zoom = 1.0;
-        $('stZoom').value = 100; $('zoomVal').textContent = '100%';
-        processUploadedSubject(); drawStudio();
-      };
+      im.onload = () => loadStudioImageObject(im);
       im.src = ev.target.result;
     };
     reader.readAsDataURL(file);
@@ -926,14 +1225,56 @@ body.editing .view-only{display:none !important}
     const r = sCan.getBoundingClientRect();
     return { x: (e.clientX - r.left) * 512 / r.width, y: (e.clientY - r.top) * 512 / r.height };
   }
+
+  function paintBrushAt(pt1, pt2) {
+    if (!studio.paintMaskCanvas || !studio.cropBox || !studio.processedCanvas) return;
+    const { dx, dy, baseSc } = getStudioDrawRect();
+    const b = studio.cropBox;
+    const toWork = p => ({ x: b.x + (p.x - dx) / baseSc, y: b.y + (p.y - dy) / baseSc });
+    const w1 = toWork(pt1), w2 = toWork(pt2);
+    const pctx = studio.paintMaskCanvas.getContext('2d');
+    pctx.save();
+    pctx.lineCap = 'round';
+    pctx.lineJoin = 'round';
+    pctx.lineWidth = Math.max(4, studio.brushSz / baseSc);
+    pctx.strokeStyle = studio.tool === 'restore' ? 'rgba(0,255,0,1)' : 'rgba(255,0,0,1)';
+    pctx.beginPath();
+    pctx.moveTo(w1.x, w1.y);
+    pctx.lineTo(w2.x + 0.01, w2.y + 0.01);
+    pctx.stroke();
+    pctx.restore();
+    rebuildAiCutoutFromMask(false);
+    drawStudio();
+  }
+
   sCan.addEventListener('pointerdown', e => {
     if (!studio.processedCanvas) return;
     const pt = canvasPt(e);
+    if (studio.shape === 'ai' && (studio.tool === 'erase' || studio.tool === 'restore')) {
+      // Save undo snapshot of paintMaskCanvas
+      const snap = document.createElement('canvas');
+      snap.width = studio.paintMaskCanvas.width; snap.height = studio.paintMaskCanvas.height;
+      snap.getContext('2d').drawImage(studio.paintMaskCanvas, 0, 0);
+      studio.paintUndo.push(snap);
+      if (studio.paintUndo.length > 20) studio.paintUndo.shift();
+      $('stBrushUndo').disabled = false;
+      studio.painting = true;
+      studio.lastPt = pt;
+      paintBrushAt(pt, pt);
+      try { sCan.setPointerCapture(e.pointerId); } catch (err) {}
+      return;
+    }
     studio.dragMode = Math.hypot(pt.x - studio.textX * 512, pt.y - studio.textY * 512) < 95 ? 'text' : 'img';
     studio.lastPt = pt;
     try { sCan.setPointerCapture(e.pointerId); } catch (err) {}
   });
   sCan.addEventListener('pointermove', e => {
+    if (studio.painting) {
+      const pt = canvasPt(e);
+      paintBrushAt(studio.lastPt, pt);
+      studio.lastPt = pt;
+      return;
+    }
     if (!studio.dragMode) return;
     const pt = canvasPt(e);
     const dx = pt.x - studio.lastPt.x, dy = pt.y - studio.lastPt.y;
@@ -944,7 +1285,8 @@ body.editing .view-only{display:none !important}
     } else { studio.imgX += dx; studio.imgY += dy; }
     drawStudio();
   });
-  sCan.addEventListener('pointerup', () => { studio.dragMode = null; });
+  sCan.addEventListener('pointerup', () => { studio.dragMode = null; studio.painting = false; });
+  sCan.addEventListener('pointercancel', () => { studio.dragMode = null; studio.painting = false; });
 
   function openStudioModal() {
     if (active !== 'ALL') $('stMember').value = active;
@@ -987,12 +1329,45 @@ body.editing .view-only{display:none !important}
   $('stCaption').oninput = e => { studio.caption = e.target.value; drawStudio(); };
   $('stZoom').oninput = e => { studio.zoom = +e.target.value / 100; $('zoomVal').textContent = e.target.value + '%'; drawStudio(); };
   $('stFsize').oninput = e => { studio.fsize = +e.target.value; $('fsizeVal').textContent = e.target.value; drawStudio(); };
-  $('stBgTol').oninput = e => { studio.bgTol = +e.target.value; $('bgTolVal').textContent = e.target.value; processUploadedSubject(); drawStudio(); };
+  $('stAiThresh').oninput = e => {
+    studio.aiThresh = +e.target.value / 100;
+    $('aiThreshVal').textContent = e.target.value + '%';
+    rebuildAiCutoutFromMask(false); drawStudio();
+  };
+  $('stAiFeather').oninput = e => {
+    studio.aiFeather = +e.target.value / 10;
+    $('aiFeatherVal').textContent = studio.aiFeather.toFixed(1);
+    rebuildAiCutoutFromMask(false); drawStudio();
+  };
+  $('stBrushSz').oninput = e => { studio.brushSz = +e.target.value; $('brushSzVal').textContent = e.target.value; };
+  $('stToolSeg').querySelectorAll('button[data-t]').forEach(b => b.onclick = () => syncToolSeg(b.dataset.t));
+  $('stBrushUndo').onclick = () => {
+    if (!studio.paintUndo.length || !studio.paintMaskCanvas) return;
+    const snap = studio.paintUndo.pop();
+    const pctx = studio.paintMaskCanvas.getContext('2d');
+    pctx.clearRect(0, 0, studio.paintMaskCanvas.width, studio.paintMaskCanvas.height);
+    pctx.drawImage(snap, 0, 0);
+    $('stBrushUndo').disabled = !studio.paintUndo.length;
+    rebuildAiCutoutFromMask(false); drawStudio();
+  };
+  $('stBrushReset').onclick = () => {
+    if (!studio.paintMaskCanvas) return;
+    studio.paintMaskCanvas.getContext('2d').clearRect(0, 0, studio.paintMaskCanvas.width, studio.paintMaskCanvas.height);
+    studio.paintUndo = []; $('stBrushUndo').disabled = true;
+    rebuildAiCutoutFromMask(true); drawStudio();
+    showToast('已重置 AI 自动抠图', false);
+  };
+
   $('stBorderToggle').onclick = () => { studio.whiteBorder = !studio.whiteBorder; $('stBorderToggle').classList.toggle('on', studio.whiteBorder); drawStudio(); };
-  $('stCenterReset').onclick = () => { studio.imgX = 256; studio.imgY = 220; studio.zoom = 1.0; studio.textX = 0.5; studio.textY = 0.89; $('stZoom').value = 100; $('zoomVal').textContent = '100%'; drawStudio(); };
+  $('stCenterReset').onclick = () => { studio.imgX = 256; studio.imgY = 216; studio.zoom = 1.0; studio.textX = 0.5; studio.textY = 0.89; $('stZoom').value = 100; $('zoomVal').textContent = '100%'; drawStudio(); };
   $('stStyleSeg').querySelectorAll('button[data-v]').forEach(b => b.onclick = () => { studio.style = b.dataset.v; syncSeg('stStyleSeg', studio.style); drawStudio(); });
   $('stFontSeg').querySelectorAll('button[data-v]').forEach(b => b.onclick = () => { studio.font = b.dataset.v; syncSeg('stFontSeg', studio.font); drawStudio(); });
-  $('stShapeSeg').querySelectorAll('button[data-v]').forEach(b => b.onclick = () => { studio.shape = b.dataset.v; syncSeg('stShapeSeg', studio.shape); processUploadedSubject(); drawStudio(); });
+  $('stShapeSeg').querySelectorAll('button[data-v]').forEach(b => b.onclick = async () => {
+    studio.shape = b.dataset.v;
+    syncSeg('stShapeSeg', studio.shape);
+    await processUploadedSubject(false);
+    drawStudio();
+  });
 
   $('stExportPng').onclick = () => {
     if (!studio.processedCanvas) { showToast('请先上传照片', false); return; }
